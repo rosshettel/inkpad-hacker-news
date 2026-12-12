@@ -1,0 +1,8 @@
+build/
+*.zip
+__pycache__/
+.DS_Store
+screenshots/live-*.png
+screenshots/firmware-*.png
+screenshots/emulator.png
+screenshots/reading-layout.png
