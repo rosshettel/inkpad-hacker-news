@@ -11,13 +11,12 @@ Item {
     property int serial: 0
     property var wifi: typeof nativeWifi === "undefined" ? null : nativeWifi
     property bool paused: false
-    property int checking: 0
+    readonly property bool connecting: wifi ? wifi.connecting : false
     Connections {
         target: net.wifi
         function onChecked(id,ready) {
             var t=net.running.find(function(task){return task.id===id})
             if (!t) return
-            --net.checking
             t.waiting=false
             if (ready && !t.probeOnly) net.send(t)
             else net.finish(t,null)
@@ -46,7 +45,6 @@ Item {
         pump()
     }
     function stopTask(t) {
-        if (t.waiting) --checking
         t.waiting=false
         if (wifi) wifi.release(t.id)
         t.id=0
@@ -129,7 +127,6 @@ Item {
             return
         }
         if (wifi) {
-            ++checking
             t.waiting=true
             wifi.prepare(t.id,t.url)
         } else send(t)

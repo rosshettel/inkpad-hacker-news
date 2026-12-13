@@ -17,22 +17,31 @@ const auto power = resolve<int(*)(int)>("WiFiPower");
 const auto join = resolve<int(*)(const char*)>("NetConnect");
 const auto ping = resolve<int(*)()>("NetMgrPing");
 
-bool linkUp() {
-    if (!query) return true; // Fall back to the kernel route and DNS checks.
-    int state = query();
-    return state >= 0 && (state & NET_CONNECTED);
-}
-
-bool defaultRoute() {
+bool defaultRoute(bool requireWifiCarrier=false) {
     QFile routes("/proc/net/route");
     if (!routes.open(QIODevice::ReadOnly)) return false;
     // procfs reports size zero even when there are routes.
     for (const auto &line : routes.readAll().split('\n')) {
         auto fields = line.simplified().split(' ');
-        if (fields.size() >= 8 && fields[1] == "00000000" && fields[7] == "00000000"
-            && (fields[3].toUInt(nullptr,16) & 0x201) == 1) return true; // UP, !REJECT
+        if (fields.size() < 8 || fields[1] != "00000000" || fields[7] != "00000000"
+            || (fields[3].toUInt(nullptr,16) & 0x201) != 1) continue; // UP, !REJECT
+        if (!requireWifiCarrier) return true;
+        const auto &iface = fields[0];
+        if (!iface.startsWith("wlan") && !iface.startsWith("mlan")
+            && !QFile::exists("/sys/class/net/"+iface+"/wireless")) continue;
+        QFile carrier("/sys/class/net/"+iface+"/carrier");
+        if (carrier.open(QIODevice::ReadOnly) && carrier.readAll().trimmed()=="1") return true;
     }
     return false;
+}
+
+bool linkUp() {
+    if (!query) return true; // Fall back to the kernel route and DNS checks.
+    int state = query();
+    if (state >= 0 && (state & NET_CONNECTED)) return true;
+    // The firmware reads a shared connection flag, not the wireless carrier.
+    // Don't restart a live, routed Wi-Fi interface during app handoff.
+    return defaultRoute(true);
 }
 }
 
@@ -40,6 +49,9 @@ bool defaultRoute() {
 // nor libc DNS is interruptible. The worker owns its input and never touches
 // the engine or the manager, so shutdown need not wait for either call.
 class Probe : public QThread {
+    Q_OBJECT
+signals:
+    void joining(bool value);
 public:
     explicit Probe(QByteArray name) : host(name) {}
     const QByteArray host;
@@ -54,16 +66,24 @@ public:
 
     void run() override {
         if (host.isEmpty() || isInterruptionRequested()) return;
+        // InkView can briefly report no link during an application handoff.
+        // Give the existing connection a chance to appear before powering on.
+        if (!linkUp()) {
+            msleep(350);
+            if (linkUp()) qInfo() << "wifi: reusing link after app switch";
+        }
         for (int attempt=0; attempt<2 && !isInterruptionRequested(); ++attempt) {
             if (!linkUp()) {
                 if (!power || !join) {
                     qWarning() << "wifi: missing WiFiPower or NetConnect";
                     return;
                 }
-                qInfo() << "wifi: disconnected, connecting" << attempt+1;
+                fprintf(stderr,"wifi: disconnected, connecting (attempt %d)\n",attempt+1);
+                emit joining(true);
                 int rc = power(1);
                 if (isInterruptionRequested()) return;
                 int result = join(nullptr);
+                emit joining(false);
                 qInfo() << "wifi: WiFiPower" << rc << "NetConnect" << result;
                 if (result == NET_ABORTED) return;
                 if (result != NET_OK) {
@@ -117,6 +137,17 @@ Wifi::Wifi() {
 
 Wifi::~Wifi() { stop(); }
 
+void Wifi::setConnecting(bool value) {
+    if (joining == value) return;
+    joining = value;
+    emit connectingChanged();
+}
+
+void Wifi::cancelProbe() {
+    if (probe) probe->cancel();
+    setConnecting(false);
+}
+
 bool Wifi::connected() {
     bool up = linkUp();
     if (online && !up) qWarning() << "wifi: disconnected";
@@ -138,8 +169,12 @@ void Wifi::schedule() {
     if (probe || waiting.isEmpty()) return;
     auto *job = new Probe(waiting.first());
     probe = job;
+    connect(job,&Probe::joining,this,[this,job](bool value) {
+        if (!job->cancelled) setConnecting(value);
+    });
     connect(job,&QThread::finished,this,[this,job] {
         probe = nullptr;
+        setConnecting(false);
         if (!job->cancelled) {
             const auto ids = waiting.keys(job->host);
             if (job->ready && job->joined) qInfo() << "wifi: reconnected";
@@ -162,7 +197,7 @@ void Wifi::schedule() {
 void Wifi::release(int id) {
     waiting.remove(id);
     active.remove(id);
-    if (probe && !waiting.values().contains(probe->host)) probe->cancel();
+    if (probe && !waiting.values().contains(probe->host)) cancelProbe();
     if (active.isEmpty() && waiting.isEmpty()) heartbeat.stop();
 }
 
@@ -170,5 +205,7 @@ void Wifi::stop() {
     heartbeat.stop();
     waiting.clear();
     active.clear();
-    if (probe) probe->cancel();
+    cancelProbe();
 }
+
+#include "wifi.moc"

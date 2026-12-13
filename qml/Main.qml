@@ -70,12 +70,12 @@ Window {
         id: canvas
         Rectangle {
             anchors.centerIn: parent; z: 10; width: 560; height: 96
-            visible: api.checking>0 && !connectionDelay.running
+            visible: api.connecting && !connectionDelay.running
             border.width: 3
             Timer {
                 id: connectionDelay
                 interval: 700
-                running: api.checking>0
+                running: api.connecting
             }
             Label { anchors.centerIn: parent; text: "Connecting to Wi-Fi…"; size: 38 }
         }

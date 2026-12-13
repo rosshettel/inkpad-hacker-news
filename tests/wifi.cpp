@@ -8,8 +8,8 @@
 #include <cassert>
 
 static std::atomic<int> joins, powers, pings;
-static std::atomic<bool> up, fail;
-extern "C" int QueryNetwork() { return up ? 0x200 : 2; }
+static std::atomic<bool> up, fail, stale;
+extern "C" int QueryNetwork() { return !stale.exchange(false) && up ? 0x200 : 2; }
 extern "C" int WiFiPower(int on) {
     assert(on==1 && powers==joins);
     ++powers;
@@ -44,16 +44,29 @@ int main(int argc,char **argv) {
         results[id]=ready;
     });
     QUrl url("https://localhost/");
-    if (argc>1) {
+    if (argc>1 && QByteArray(argv[1])=="missing-symbols") {
         wifi.prepare(1,url);
         until([&]{return results.contains(1);});
         assert(results[1] && joins==0 && powers==0);
         wifi.release(1);
         return 0;
     }
+    int transitions=0;
+    QObject::connect(&wifi,&Wifi::connectingChanged,[&]{ ++transitions; });
+    up=true; // Link inherited from another application.
+    for (int id : {10,11}) {
+        stale=(id==11);
+        wifi.prepare(id,url);
+        until([&]{return results.contains(id);});
+        assert(results.take(id) && !joins && !powers && !transitions);
+        wifi.release(id);
+    }
+    up=false;
     for (int i=1; i<=4; ++i) wifi.prepare(i,url);
     until([&]{return results.size()==4;});
     assert(joins==1 && results.values().count(true)==4);
+    assert(transitions==2 && !wifi.connecting());
+    if (argc>1 && QByteArray(argv[1])=="handoff") return 0;
     until([]{return pings>0;},34000);
     assert(pings==1);
     for (int i=1; i<=4; ++i) wifi.release(i);

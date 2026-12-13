@@ -8,7 +8,7 @@ from threading import Thread
 import time
 
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
-from PySide6.QtCore import QObject, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QUrl, Signal, Slot
 from PySide6.QtGui import QGuiApplication, QImage
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtTest import QTest
@@ -34,6 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write((dest/"test.png").read_bytes() if self.path == "/image" else b"[1]")
 
 class Wifi(QObject):
+    connecting = Property(bool, lambda self: False, constant=True)
     checked = Signal(int, bool)
     pending = {}
     resumes = 0
