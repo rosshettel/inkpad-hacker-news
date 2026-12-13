@@ -4,6 +4,7 @@ import "HackerNews.js" as HN
 
 Item {
     id: sheet
+    required property var net
     property int typeSize: 40
     property bool compact: false
     property int leading: Math.max(Math.ceil(metrics.height)+4,Math.round(typeSize*(compact ? 1.32 : 1.46)))
@@ -76,7 +77,17 @@ Item {
                         Image {
                             id: image; anchors.fill: parent; asynchronous: true; cache: false
                             sourceSize.width: 1024; fillMode: Image.PreserveAspectFit
-                            source: sheet.visible ? line.dataRow.src : ""
+                            property string request: sheet.visible ? line.dataRow.src : ""
+                            onRequestChanged: {
+                                sheet.net.dropImage(image)
+                                source=""
+                                if (request) sheet.net.loadImage(image,request)
+                            }
+                            onStatusChanged: {
+                                if (status===Image.Ready || status===Image.Error)
+                                    sheet.net.imageDone(image,status===Image.Ready)
+                            }
+                            Component.onDestruction: if (sheet.net) sheet.net.dropImage(image)
                         }
                         Label {
                             anchors.fill: parent; horizontalAlignment: Text.AlignHCenter

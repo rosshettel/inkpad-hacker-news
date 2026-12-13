@@ -107,6 +107,7 @@ Item {
         onClicked: function(mouse){reader.turn(mouse.x<width*0.38 ? -1 : 1)}
     }
     Sheet {
+        net: reader.net
         id: sheet; objectName: "articleSheet"; x: 90; y: 108; width: parent.width-2*x; height: parent.height-y-130
         typeSize: reader.store.typeSize; banner: info.implicitHeight+50
         onLink: function(url){reader.link(url)}

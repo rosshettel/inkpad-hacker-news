@@ -1,5 +1,7 @@
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include "wifi.h"
 #include <QQuickWindow>
 #include <cstdio>
 #include <cstdlib>
@@ -33,7 +35,6 @@ int main(int argc, char **argv) {
     setenv("QTWEBENGINE_CHROMIUM_FLAGS","--disable-gpu",1);
     QCoreApplication::setSetuidAllowed(true);
     InitInkview(TASK_MAKEACTIVE);
-    if (!(QueryNetwork() & 0xf00)) NetConnect(nullptr);
     FILE *device=std::fopen("Device.js","w");
     if (!device) return 2;
     std::fprintf(device,"var width=%d, height=%d, demo=false\n", ScreenWidth(),ScreenHeight()-PanelHeight());
@@ -41,7 +42,14 @@ int main(int argc, char **argv) {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
     initializeWebEngine();
     QGuiApplication app(argc,argv);
+#ifndef MINIMAL_LAUNCHER
+    Wifi wifi;
+    QObject::connect(&app,&QCoreApplication::aboutToQuit,&wifi,&Wifi::stop);
+#endif
     QQmlApplicationEngine engine;
+#ifndef MINIMAL_LAUNCHER
+    engine.rootContext()->setContextProperty("nativeWifi",&wifi);
+#endif
     engine.addImportPath(QStringLiteral("/ebrmain/qml"));
     engine.load(QStringLiteral("/mnt/ext1/system/inkpad-hn/Main.qml"));
     if (engine.rootObjects().isEmpty()) return 3;

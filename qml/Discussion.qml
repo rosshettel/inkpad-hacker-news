@@ -134,6 +134,7 @@ Item {
         onClicked: function(mouse){thread.turn(mouse.x<width*0.38 ? -1 : 1)}
     }
     Sheet {
+        net: thread.net
         id: sheet; objectName: "commentSheet"; x: 72; y: 198; width: parent.width-2*x; height: parent.height-y-126
         compact: true; typeSize: thread.store.typeSize-5; author: thread.story.by || ""
         onLink: function(url){thread.link(url)}

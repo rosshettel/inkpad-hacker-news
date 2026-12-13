@@ -32,7 +32,7 @@ docker run --rm -v "$PWD:/src" -w /src ghcr.io/fstanis/pocketbook-sdk-qt6-builde
 python3 tools/package.py build/native/HackerNews.app
 ```
 
-Experimental macOS fallback: `sh tools/offline/build.sh` with Xcode Command Line Tools and Python 3 writes `build/HackerNews.zip`. This inherited minimal ABI layer and linker only cover this launcher. They cannot validate firmware symbols and are not a general SDK replacement.
+Experimental macOS fallback: `sh tools/offline/build.sh` with Xcode Command Line Tools and Python 3 writes `build/HackerNews.zip`. This inherited minimal ABI layer has no Qt metatype support or native Wi-Fi manager. Use the SDK build for the reader.
 
 ## Desktop
 
@@ -43,11 +43,28 @@ build/env/bin/pip install PySide6==6.8.2.1
 build/env/bin/python tests/preview.py
 build/env/bin/python tests/preview.py --capture
 build/env/bin/python tests/extract.py
+build/env/bin/python tests/network.py
 ```
 
 Preview stages a self-contained copy in `build/preview`. Use `--reset` to clear that preview’s settings. The default uses `tests/Device.js` at 1404 × 1812 with fictional data, no network. Try Jobs for an offline error, the final story on Top page 2 for extraction failure, and the first discussion for deep nesting, a deleted parent and long replies. Arrow and Page keys turn pages; Esc goes back. `--capture` uses a fresh `build/capture` directory for offscreen touch checks and writes PNGs under `screenshots/`. The separate extraction test uses real Qt WebEngine with an offline HTML fixture.
 
 Use `--live` for real HTTP requests in a separate `build/live` profile. `--live --capture` takes timed screenshots of the current feed, first discussion and second article; published content and availability vary. Desktop font substitution can change page breaks.
+
+## Wi-Fi
+
+`src/wifi.cpp` resolves InkView network entry points at runtime. Like [KOReader](https://github.com/koreader/koreader/blob/master/frontend/device/pocketbook/device.lua), it tests the connected mask, powers on and connects on demand, checks for an IPv4 default route, reloads the resolver and uses `NetMgrPing` every 30 seconds during downloads. A missing ping disables keep-alive; missing QueryNetwork falls back to route and DNS without changing radio power. Search `startup.log` for `wifi:`. No disconnect or radio-off calls are made.
+
+ABI reference: SDK 6.3.0 B288 `inkview.h` declares `int QueryNetwork()`, `int WiFiPower(int)`, `int NetConnect(const char *)` and `int NetMgrPing(void)`; `NET_CONNECTED=0x0f00`, `NET_OK=0`, `NET_ABORTED=-12`. Both the SDK and extracted U743k3 6.10.2854 `libinkview.so` export all four. When changing the build, compare `readelf -d` and `readelf --dyn-syms -W` on the ARM ELF against the firmware libraries, including symbol versions. Check runtime lookups separately: none of the four should be mandatory undefined symbols in the executable.
+
+`Network.qml` gates XHR and visible article images, with four slots, 30 seconds for readiness and 16 seconds per GET. A transient GET failure gets one fresh attempt. A single worker services same-host waiters together. Cancellation discards its result; a blocking firmware call or libc lookup can outlast the deadline and delays new probes until it returns. Qt Hidden/Suspended stops work and Active rechecks before replay. Idle resume only queries the link.
+
+`tests/network.py` uses Qt with a loopback server and fake readiness signals. After the `build/native` build above, run the Linux host simulation (about 65 seconds, real timer, fake InkView, container route and localhost DNS):
+
+```sh
+docker run --rm -v "$PWD:/src" -w /src ghcr.io/fstanis/pocketbook-sdk-qt6-builder sh tests/wifi.sh
+```
+
+On PB743K3, launch with a configured network switched off and refresh. Check for a single connection and a populated ranking. Leave cached text open past the firmware timeout (no pings), then open uncached comments. Interrupt Wi-Fi mid-download, sleep/wake during a request and again when idle, then quit during a connection. Check `startup.log` and confirm the reader retains control of user-enabled Wi-Fi. Verify firmware dialogs work from the worker and the QPA plugin delivers lifecycle changes.
 
 ## Firmware and emulator
 
