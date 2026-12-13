@@ -21,6 +21,7 @@ Window {
     Component.onCompleted: {
         library.init()
         front.load(library.section,library.page,false)
+        api.ensureStartupConnection()
     }
     function home() {
         reader.stop()

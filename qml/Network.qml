@@ -19,7 +19,7 @@ Item {
             if (!t) return
             --net.checking
             t.waiting=false
-            if (ready) net.send(t)
+            if (ready && !t.probeOnly) net.send(t)
             else net.finish(t,null)
         }
     }
@@ -60,6 +60,12 @@ Item {
         running=[]
         clock.stop()
         old.forEach(stopTask)
+    }
+    function ensureStartupConnection() {
+        // An uncached feed already requested Wi-Fi during front.load().
+        if (!wifi || Device.demo || running.length || tasks.length) return
+        tasks.push({url:HN.base,probeOnly:true,ticket:epoch})
+        pump()
     }
     function fetch(url,callback,html) {
         tasks.push({url:url,callback:callback,html:html,ticket:epoch})

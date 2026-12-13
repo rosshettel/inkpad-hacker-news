@@ -72,6 +72,7 @@ Item {
     Network { id: api }
     property int done: 0
     function get(path) { api.fetch(base+path,function(value){done+=value ? 1 : 10}) }
+    function startup() { api.ensureStartupConnection() }
     function pause() { api.pause() }
     function resume() { api.resume() }
     function cancel() { api.cancel() }
@@ -84,6 +85,8 @@ Item {
 """, QUrl.fromLocalFile(str(dest/"Test.qml")))
 root = engine.rootObjects()[0]
 root.get("/retry")
+root.startup()
+assert wifi.pending == {1: "/retry"}
 root.pause()
 wifi.checked.emit(1, True)
 assert not requests and not wifi.pending
@@ -118,4 +121,8 @@ root.expire()
 until(lambda: not wifi.pending)
 wifi.checked.emit(9, True)
 assert not requests["/stuck"] and root.property("done") == 31
+root.startup()
+assert wifi.pending == {10: "/v0/"}
+wifi.checked.emit(10, True)
+assert not wifi.pending
 server.shutdown()
