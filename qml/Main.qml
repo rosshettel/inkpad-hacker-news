@@ -20,7 +20,8 @@ Window {
     Network { id: api }
     Component.onCompleted: {
         library.init()
-        front.load(library.section,library.page,false)
+        // Refresh the restored feed on launch; cached rows stay visible until it arrives.
+        front.load(library.section,library.page,true)
         api.ensureStartupConnection()
     }
     function home() {

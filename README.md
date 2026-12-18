@@ -31,7 +31,7 @@ Tried another model? [Report your results](https://github.com/rosshettel/inkpad-
 
 1. Download [HackerNews.zip](https://github.com/rosshettel/inkpad-hacker-news/releases/latest/download/HackerNews.zip) and unzip it on your computer.
 2. Connect your reader by USB and choose **PC Link**. Copy `applications/HackerNews.app` into the reader’s `applications` folder, the two `.bmp` files into `applications/icons`, and `system/inkpad-hn` into `system`. Keep the other files in those folders. On macOS, press **⌘⇧.** in Finder to show hidden folders.
-3. Eject and open **Applications → HackerNews** in portrait mode. The app asks PocketBook to connect at startup and reconnects when downloads need Wi-Fi. Configure a network in the reader’s settings first.
+3. Eject and open **Applications → HackerNews** in portrait mode. The app asks PocketBook to connect at startup, refreshes the last-viewed feed, and reconnects when downloads need Wi-Fi. Configure a network in the reader’s settings first.
 
 To register the black-and-white **Y** icon in the launcher, follow the [optional icon instructions](DEVELOPMENT.md#launcher-icon).
 

@@ -60,7 +60,7 @@ Item {
         old.forEach(stopTask)
     }
     function ensureStartupConnection() {
-        // An uncached feed already requested Wi-Fi during front.load().
+        // The startup feed refresh already requested Wi-Fi during front.load(); only Saved needs the probe.
         if (!wifi || Device.demo || running.length || tasks.length) return
         tasks.push({url:HN.base,probeOnly:true,ticket:epoch})
         pump()
